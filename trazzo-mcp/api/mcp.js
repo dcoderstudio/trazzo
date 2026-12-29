@@ -1,5 +1,7 @@
 import { authenticate } from "../lib/auth.js";
-import { tools, callTool } from "../lib/tools.js";
+import { availableTools, callTool } from "../lib/tools.js";
+import { sandboxMode } from "../lib/sandbox-config.js";
+import { TaskInputError } from "../lib/sandbox-tasks.js";
 
 const mcpVersion = "2025-06-18";
 function json(data, status = 200, headers = {}) {
@@ -11,12 +13,13 @@ function validOrigin(request) {
   const allow = (process.env.TRAZZO_ALLOWED_ORIGINS || "https://chatgpt.com").split(",").map(x => x.trim());
   return !o || allow.includes(o);
 }
-async function handler(request) {
+export function createHandler({authRequest=authenticate, call=callTool}={}) {
+return async function handler(request) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "Allow": "POST, OPTIONS, GET" } });
   if (!validOrigin(request)) return json({ error: "Origin not allowed" }, 403);
   if (request.method === "GET") return json({ error: "SSE not supported; use Streamable HTTP POST" }, 405);
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  const auth = await authenticate(request);
+  const auth = await authRequest(request);
   if (auth.error) return auth.error;
   let data;
   try { data = await request.json(); } catch { return json(error(null, -32700, "Invalid JSON"), 400); }
@@ -24,20 +27,23 @@ async function handler(request) {
   if (data.id === undefined) return new Response(null, { status: 202 });
   const { id, method, params = {} } = data;
   try {
-    if (method === "initialize") return json({ jsonrpc: "2.0", id, result: { protocolVersion: mcpVersion, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "trazzo-readonly", version: "0.1.0" } } });
+    if (method === "initialize") return json({ jsonrpc: "2.0", id, result: { protocolVersion: mcpVersion, capabilities: { tools: { listChanged: false } }, serverInfo: { name: sandboxMode() ? "trazzo-sandbox" : "trazzo-readonly", version: sandboxMode() ? "0.2.0" : "0.1.0" } } });
     if (method === "ping") return json({ jsonrpc: "2.0", id, result: {} });
-    if (method === "tools/list") return json({ jsonrpc: "2.0", id, result: { tools } });
+    if (method === "tools/list") return json({ jsonrpc: "2.0", id, result: { tools: availableTools() } });
     if (method === "tools/call") {
       if (typeof params.name !== "string" || (params.arguments != null && (typeof params.arguments !== "object" || Array.isArray(params.arguments)))) return json(error(id, -32602, "Invalid tool arguments"));
-      return json({ jsonrpc: "2.0", id, result: await callTool(params.name, params.arguments || {}) });
+      return json({ jsonrpc: "2.0", id, result: await call(params.name, params.arguments || {}) });
     }
     return json(error(id, -32601, "Method not found"));
   } catch (e) {
     // Do not leak Firestore errors, service credentials, or stack traces into the MCP client.
+    if(e instanceof TaskInputError) return json({jsonrpc:"2.0",id,result:{isError:true,content:[{type:"text",text:e.message}]}});
     console.error("Trazo MCP request failed:", e?.message);
     return json({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: "La consulta no pudo completarse. Revisa la configuración del servidor." }] } });
   }
 }
 
+}
+
 // Vercel Functions support the Web Standard fetch interface.
-export default { fetch: handler };
+export default { fetch: createHandler() };

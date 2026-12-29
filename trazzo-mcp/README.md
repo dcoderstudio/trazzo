@@ -69,3 +69,59 @@ Ya se creó el proyecto separado **`trazzo-chatgpt-mcp`**, vinculado a la rama d
 5. Revisar funcionalidad de MCP con voz en el plan y cliente de ChatGPT del usuario.
 
 Este servidor es un **punto de partida**, no una conexión lista para utilizar.
+
+## Segunda etapa: edición aislada (no habilitada en producción)
+
+Esta rama de prueba añade creación de tareas libres o de proyectos,
+edición de nombre, fecha, responsable, área, prioridad y estado realizado.
+**Los tres comandos de lectura existentes y su conexión permanecen intactos.**
+No se añade ningún comando de escritura a la conexión de lectura normal.
+
+### Activación de un entorno separado
+
+En un proyecto de Vercel separado o un entorno preview configurado exclusivamente
+para esta rama, establecer:
+
+- `TRAZZO_MCP_MODE=sandbox`
+- `TRAZZO_SANDBOX_PROJECT_ID`: ID de un proyecto Firestore **distinto de
+  trazzo-c9eaf**, reservado exclusivamente para datos sintéticos.
+- `TRAZZO_SANDBOX_SERVICE_ACCOUNT_JSON`: credencial sensible de una cuenta
+  de servicio exclusiva del proyecto de pruebas. No subirla al repositorio.
+- Las mismas variables de seguridad OAuth correspondientes a este servidor,
+  con una URL de recurso y audiencia específicas de la nueva instancia.
+  No copiar la credencial Firebase de producción.
+
+La aplicación rechaza al proyecto real, no utiliza su cuenta de servicio ni
+tiene fallback a producción; configuración incompleta devuelve 503. Los
+datos ficticios iniciales se leen sin escribir hasta la primera mutación.
+Todas las mutaciones se ejecutan en una transacción sobre
+`mcp_sandbox/synthetic_workspace` del proyecto separado. Si se activa el modo
+sandbox, también las tres lecturas consultan únicamente esos datos ficticios.
+El cliente OAuth debe volver a autorizar el endpoint separado.
+
+Herramientas adicionales:
+
+- `trazzo_prueba_equipo`: responsables y áreas de ejemplo.
+- `trazzo_prueba_crear_tarea`: utilizar un `operacion_id` estable y único;
+  repetirlo con los mismos argumentos no duplica la tarea.
+- `trazzo_prueba_editar_tarea`: primero buscar la tarea en `trazzo_tareas`,
+  usar ID y revisión exactos; si cambió, volver a consultar y revisar la
+  modificación. Una edición cambia solo los campos solicitados; no borra
+  tareas o proyectos.
+
+### Antes de cualquier escritura sobre el Trazzo real
+
+En el frontend actual, `equipo.html` guarda arrays completos de proyectos y
+tareas; otros clientes o pestañas pueden guardar copias desactualizadas.
+Una transacción solo en MCP NO evita esas sobrescrituras. Hay que inventariar
+todos los escritores actuales (incluido el frontend de proyectos), migrarlos
+a operaciones transaccionales con detección explícita de conflictos o a
+documentos individuales, y rechazar escrituras antiguas/incompatibles en la
+capa de almacenamiento. Verificar simultaneidad, tareas de fase, estados,
+asignación, importación y persistencia antes de habilitar una credencial de
+escritura de producción. Mantener snapshots/backups y rollback. Por ahora
+esta rama no modifica HTML, datos, reglas Firebase ni credenciales reales.
+
+Pruebas: ejecutar `npm install` y `npm test`. El test integral ejecuta
+initialize, tools/list, tools/call, JWT firmado de prueba, rechazo de tokens y
+lectura/escritura sobre un adaptador sintético; no contacta Firestore real.

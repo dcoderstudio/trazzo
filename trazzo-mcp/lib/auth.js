@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { sandboxMode, sandboxConfig } from "./sandbox-config.js";
 
 const env = (name) => process.env[name]?.trim() || "";
 const mandatory = [
@@ -12,7 +13,7 @@ const mandatory = [
 // Firebase service-account credential are configured.
 export function configured() {
   return mandatory.every((key) => !!env(key)) &&
-    !!env("TRAZZO_FIREBASE_SERVICE_ACCOUNT_JSON");
+    (sandboxMode() ? !!sandboxConfig() : !!env("TRAZZO_FIREBASE_SERVICE_ACCOUNT_JSON"));
 }
 
 export function resourceUrl() {

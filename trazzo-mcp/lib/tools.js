@@ -1,4 +1,7 @@
 import { workspace } from "./firestore.js";
+import { sandboxMode, sandboxConfig } from "./sandbox-config.js";
+import { sandboxWorkspace, sandboxMutation } from "./sandbox-firestore.js";
+import { writeTools, withRevisions } from "./sandbox-tasks.js";
 
 const schema = { type: "object", properties: {}, additionalProperties: false };
 // Metadata for ChatGPT OAuth linking; access is separately checked on every request.
@@ -68,11 +71,27 @@ function read(name, args, d) {
   }
   throw new Error("Unknown tool.");
 }
-export async function callTool(name, args) {
-  if (!tools.some(t => t.name === name)) throw new Error("Unknown tool.");
-  const d = await workspace();
-  const result = read(name, args || {}, d);
-  return { content: [{ type: "text", text: JSON.stringify(result) }] };
+export function availableTools() {
+  if (!sandboxMode()) return tools;
+  if (!sandboxConfig()) return [];
+  return [...tools.map(t=>({...t,description:t.description+" SOLO datos ficticios del espacio de pruebas."})),{name:"trazzo_prueba_equipo",description:"Listar los IDs de responsables y áreas ficticios para asignar tareas de prueba.",inputSchema:schema,...security},...writeTools];
 }
+export function createToolCaller({readProduction=workspace,readSandbox=sandboxWorkspace,writeSandbox=sandboxMutation}={}) {
+  return async function call(name,args) {
+    if (!availableTools().some(t=>t.name===name)) throw new Error("Unknown tool.");
+    const sandbox=sandboxMode();
+    let result;
+    if (writeTools.some(t=>t.name===name)) {
+      if (!sandbox || !sandboxConfig()) throw new Error("Writes disabled.");
+      result=await writeSandbox(name,args||{});
+    } else {
+      const d=await (sandbox?readSandbox:readProduction)();
+      result=name==="trazzo_prueba_equipo" ? {miembros:(d.teamMembers||[]).map(m=>({id:m.id,nombre:m.name})),areas:(d.workAreas||[]).map(a=>a.name)} : read(name,args||{},d);
+      if(sandbox) result=withRevisions(result,d);
+    }
+    return {content:[{type:"text",text:JSON.stringify(result)}]};
+  };
+}
+export const callTool=createToolCaller();
 
 export const testHelpers = { active, taskRecords, read };
