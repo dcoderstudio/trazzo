@@ -77,4 +77,13 @@ test("reject invalid fields, dates, assignments, ambiguous IDs, prototype keys",
   assert.throws(()=>mutate(edit,{tarea_id:t.id,revision:revision(t),prioritaria:true},d),/ambigua/);
   assert.equal(writeTools[0].annotations.readOnlyHint,false);
   assert.equal(writeTools[1].annotations.destructiveHint,true);
+  for(const tool of writeTools) for(const field of Object.values(tool.inputSchema.properties)) assert.equal(typeof field.type,"string");
+});
+
+test("compatibility: empty string clears optional fields and text IDs work",()=>{
+  const d=fixture();
+  const created=mutate(create,{tarea:"Nueva",operacion_id:"compat-001",proyecto_id:"1001",responsable_id:"PR-G",fecha:"2027-01-02",area:"Diseño"},d);
+  const t=created.result.tarea;
+  const edited=mutate(edit,{tarea_id:String(t.id),revision:t.revision,fecha:"",responsable_id:"",area:""},created.data);
+  assert.equal(edited.result.tarea.fecha,null);assert.equal(edited.result.tarea.area,null);assert.equal(edited.result.tarea.responsable_id,null);
 });

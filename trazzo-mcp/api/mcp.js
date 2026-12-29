@@ -16,7 +16,10 @@ function validOrigin(request) {
 export function createHandler({authRequest=authenticate, call=callTool}={}) {
 return async function handler(request) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "Allow": "POST, OPTIONS, GET" } });
-  if (!validOrigin(request)) return json({ error: "Origin not allowed" }, 403);
+  if (!validOrigin(request)) {
+    if (sandboxMode()) console.info("TRAZZO_SANDBOX_REQUEST", "origin_denied");
+    return json({ error: "Origin not allowed" }, 403);
+  }
   if (request.method === "GET") return json({ error: "SSE not supported; use Streamable HTTP POST" }, 405);
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
   const auth = await authRequest(request);
@@ -26,6 +29,7 @@ return async function handler(request) {
   if (!data || data.jsonrpc !== "2.0" || typeof data.method !== "string" || Array.isArray(data)) return json(error(data?.id ?? null, -32600, "Invalid Request"), 400);
   if (data.id === undefined) return new Response(null, { status: 202 });
   const { id, method, params = {} } = data;
+  if (sandboxMode()) console.info("TRAZZO_SANDBOX_REQUEST", ["initialize","ping","tools/list","tools/call"].includes(method) ? method : "other");
   try {
     if (method === "initialize") return json({ jsonrpc: "2.0", id, result: { protocolVersion: mcpVersion, capabilities: { tools: { listChanged: false } }, serverInfo: { name: sandboxMode() ? "trazzo-sandbox" : "trazzo-readonly", version: sandboxMode() ? "0.2.0" : "0.1.0" } } });
     if (method === "ping") return json({ jsonrpc: "2.0", id, result: {} });
@@ -38,7 +42,8 @@ return async function handler(request) {
   } catch (e) {
     // Do not leak Firestore errors, service credentials, or stack traces into the MCP client.
     if(e instanceof TaskInputError) return json({jsonrpc:"2.0",id,result:{isError:true,content:[{type:"text",text:e.message}]}});
-    console.error("Trazo MCP request failed:", e?.message);
+    if (sandboxMode()) console.error("TRAZZO_SANDBOX_TOOL_ERROR", typeof e?.code === "number" || (typeof e?.code === "string" && /^[A-Z0-9_]+$/.test(e.code)) ? e.code : "unknown");
+    else console.error("Trazo MCP request failed:", e?.message);
     return json({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: "La consulta no pudo completarse. Revisa la configuración del servidor." }] } });
   }
 }

@@ -26,6 +26,7 @@ export function metadataUrl() {
 }
 
 function respond(status, message, challenge = false) {
+  if (sandboxMode()) console.info("TRAZZO_SANDBOX_AUTH", status, message);
   return new Response(JSON.stringify({ error: message }), {
     status,
     headers: {
@@ -82,7 +83,12 @@ export async function authenticate(request) {
       audience: config.audience,
       clockTolerance: 5
     }));
-  } catch {
+  } catch (err) {
+    if (sandboxMode()) {
+      const code = typeof err?.code === "string" && /^ERR_[A-Z0-9_]+$/.test(err.code) ? err.code : "verification_failed";
+      const claim = ["aud","iss","exp","nbf","sub"].includes(err?.claim) ? err.claim : "none";
+      console.info("TRAZZO_SANDBOX_JWT", code, claim);
+    }
     return { error: respond(401, "Invalid access token.", true) };
   }
 
@@ -103,6 +109,7 @@ export async function authenticate(request) {
   if (!scopes.includes(config.requiredScope)) {
     return { error: respond(403, "Missing required scope.") };
   }
+  if (sandboxMode()) console.info("TRAZZO_SANDBOX_AUTH", 200, "Authorized");
   return {
     authInfo: {
       token: match[1],

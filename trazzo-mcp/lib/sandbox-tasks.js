@@ -10,19 +10,19 @@ const active = p => p.catId !== "cotizaciones" && !p.concluded && !p.quoteArchiv
 const areas = ["Campo","Logística","Diseño","Dirección","Administración","Taller"];
 const common = {
   tarea: {type:"string",minLength:1,maxLength:500,description:"Nombre de la tarea"},
-  fecha: {type:["string","null"],format:"date",description:"AAAA-MM-DD; null quita la fecha"},
-  responsable_id: {type:["string","null"],description:"ID exacto del miembro; null quita responsable"},
-  area: {type:["string","null"],description:"Área exacta; null quita área"},
+  fecha: {type:"string",description:"AAAA-MM-DD; cadena vacía quita la fecha"},
+  responsable_id: {type:"string",description:"ID exacto del miembro; cadena vacía quita responsable"},
+  area: {type:"string",description:"Área exacta; cadena vacía quita área"},
   prioritaria: {type:"boolean"}
 };
 const writeMeta = {annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},securitySchemes:[{type:"oauth2",scopes:["openid"]}],_meta:{securitySchemes:[{type:"oauth2",scopes:["openid"]}]}};
 export const writeTools = [
   {name:"trazzo_prueba_crear_tarea",description:"Crear una tarea SOLO en el espacio ficticio de pruebas; jamás en Trazzo real.",inputSchema:{type:"object",properties:{
-    ...common, proyecto_id:{type:["string","integer","null"],description:"ID exacto de proyecto ficticio; null crea tarea libre"},
+    ...common, proyecto_id:{type:"string",description:"ID exacto de proyecto ficticio escrito como texto; omitir o dejar vacío para tarea libre"},
     operacion_id:{type:"string",minLength:8,maxLength:100,description:"Clave estable única; reutilizar exactamente al reintentar la misma creación"}
   },required:["tarea","operacion_id"],additionalProperties:false},...writeMeta},
   {name:"trazzo_prueba_editar_tarea",description:"Editar o completar una tarea SOLO ficticia. Consultar primero la tarea y enviar su revisión exacta; no reutilizar una revisión vieja.",inputSchema:{type:"object",properties:{
-    ...common, realizada:{type:"boolean"}, tarea_id:{type:["string","integer"]}, revision:{type:"string",pattern:"^[a-f0-9]{64}$"}
+    ...common, realizada:{type:"boolean"}, tarea_id:{type:"string",description:"ID exacto de tarea escrito como texto"}, revision:{type:"string",pattern:"^[a-f0-9]{64}$"}
   },required:["tarea_id","revision"],additionalProperties:false},...writeMeta,annotations:{...writeMeta.annotations,destructiveHint:true,idempotentHint:false}}
 ];
 
@@ -66,7 +66,7 @@ function checkArgs(args,allowed) {
   if (Object.keys(args).some(k=>!allowed.includes(k))) fail("Campo no permitido.");
 }
 function validDate(value) {
-  if(value===null) return null;
+  if(value===null||value==="") return null;
   if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value)) fail("Fecha inválida; usa AAAA-MM-DD.");
   const d=new Date(value+"T00:00:00Z");
   if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value) fail("Fecha inválida.");
@@ -80,12 +80,12 @@ function fields(d,args) {
   }
   if(own(args,"fecha")) patch.deadline=validDate(args.fecha);
   if(own(args,"responsable_id")) {
-    if(args.responsable_id!==null&&(typeof args.responsable_id!=="string"||!(d.teamMembers||[]).some(m=>m.id===args.responsable_id))) fail("Responsable no encontrado; consulta el ID exacto.");
-    patch.resp=args.responsable_id;
+    if(args.responsable_id!==null&&args.responsable_id!==""&&(typeof args.responsable_id!=="string"||!(d.teamMembers||[]).some(m=>m.id===args.responsable_id))) fail("Responsable no encontrado; consulta el ID exacto.");
+    patch.resp=args.responsable_id||null;
   }
   if(own(args,"area")) {
-    if(args.area!==null&&(typeof args.area!=="string"||![...areas,...(d.workAreas||[]).map(a=>a.name)].includes(args.area))) fail("Área no encontrada.");
-    patch.area=args.area;
+    if(args.area!==null&&args.area!==""&&(typeof args.area!=="string"||![...areas,...(d.workAreas||[]).map(a=>a.name)].includes(args.area))) fail("Área no encontrada.");
+    patch.area=args.area||null;
   }
   if(own(args,"prioritaria")) {
     if(typeof args.prioritaria!=="boolean") fail("Prioritaria debe ser booleano.");
@@ -101,7 +101,7 @@ export function mutate(name,args,input) {
     const patch=fields(d,args);
     if(!patch.text) fail("La tarea requiere nombre.");
     if(typeof args.operacion_id!=="string"||!/^[a-zA-Z0-9_-]{8,100}$/.test(args.operacion_id)) fail("operacion_id inválida.");
-    const pid=args.proyecto_id??null;
+    const pid=args.proyecto_id===""?null:(args.proyecto_id??null);
     const fingerprint=hash(canonical({pid:pid===null?null:String(pid),...patch}));
     const previous=locations(d).find(loc=>loc.t.mcpCreateOp===args.operacion_id);
     if(previous) {

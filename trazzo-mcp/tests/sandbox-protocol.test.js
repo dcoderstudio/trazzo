@@ -51,7 +51,7 @@ test("full MCP sequence with signed test JWT and synthetic transactional store",
   const invoke=async(name,args)=> (await rpc("tools/call",{name,arguments:args},token)).body.result;
   const unpack=r=>JSON.parse(r.content[0].text);
   assert.equal(unpack(await invoke("trazzo_prueba_equipo",{})).miembros[0].id,"PR-G");
-  const o=unpack(await invoke("trazzo_prueba_crear_tarea",{tarea:"Prueba integral",operacion_id:"protocol-op-1",proyecto_id:1001}));
+  const o=unpack(await invoke("trazzo_prueba_crear_tarea",{tarea:"Prueba integral",operacion_id:"protocol-op-1",proyecto_id:"1001"}));
   const find=unpack(await invoke("trazzo_tareas",{buscar:"Prueba integral"}));
   assert.equal(find.cantidad,1);assert.equal(find.tareas[0].revision,o.tarea.revision);
   const edited=unpack(await invoke("trazzo_prueba_editar_tarea",{tarea_id:o.tarea.id,revision:o.tarea.revision,prioritaria:true,realizada:true}));
