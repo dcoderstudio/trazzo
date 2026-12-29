@@ -1,0 +1,30 @@
+name: Trazzo safe workspace checks
+on:
+  push:
+    branches: [feature/trazzo-safe-workspace, feature/chatgpt-mcp-real-tasks]
+  pull_request:
+    paths:
+      - 'workspace-safe.js'
+      - '*.html'
+      - 'test/**'
+      - 'trazzo-mcp/**'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: test
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - if: ${{ hashFiles('trazzo-mcp/package.json') != '' }}
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm test
+        working-directory: trazzo-mcp

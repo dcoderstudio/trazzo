@@ -517,12 +517,13 @@ input[type=time].mi{color-scheme:dark;cursor:pointer;}
 </div>
 
 
+<script src="workspace-safe.js?v=2"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script>
 (function(){
-  firebase.initializeApp({
+  TrazzoWorkspace.initialize(firebase,{
     apiKey:"AIzaSyC3LG6e_7YAbYQhdPe6IC_Mq3SFop0XPsk",
     authDomain:"trazzo-c9eaf.firebaseapp.com",
     projectId:"trazzo-c9eaf",
@@ -539,6 +540,7 @@ input[type=time].mi{color-scheme:dark;cursor:pointer;}
   // ── END AUTH GUARD ──────────────────────────────────────────
 
   var DOC=db.collection('workspace').doc('proyectos');
+  var SAVE = TrazzoWorkspace.makeStore(db, DOC);
 
   // ── STATE ─────────────────────────────────────────────────────
   var projects=[], categories=[], standaloneTasks=[];
@@ -670,8 +672,8 @@ input[type=time].mi{color-scheme:dark;cursor:pointer;}
   function memberInitials(n){var p=n.trim().split(' ');return p.length>=2?(p[0][0]+p[1][0]).toUpperCase():n.slice(0,2).toUpperCase();}
 
   function saveData(){
-    var p=Object.assign({},_pass,{dailyBlocks:dailyBlocks,dayTasks:dayTasks,standaloneTasks:standaloneTasks,reminders:reminders});
-    DOC.set(p).catch(function(e){console.warn(e);});
+    var p={projects:projects,dailyBlocks:dailyBlocks,dayTasks:dayTasks,standaloneTasks:standaloneTasks,reminders:reminders};
+    SAVE.commit(p).catch(function(e){console.warn(e);});
   }
 
   // ── HEADER ────────────────────────────────────────────────────
@@ -1828,7 +1830,7 @@ input[type=time].mi{color-scheme:dark;cursor:pointer;}
   window.openRemInput=function(){_remInputOpen=true;renderReminders();};
   function _saveReminders(){
     _pass.reminders=reminders;
-    DOC.update({reminders:reminders}).catch(function(){saveData();});
+    SAVE.commit({reminders:reminders}).catch(function(e){console.warn(e);});
   }
   function addReminder(text,time,ds){
     if(!reminders[ds])reminders[ds]=[];
@@ -2004,7 +2006,7 @@ input[type=time].mi{color-scheme:dark;cursor:pointer;}
       if(!_pass.mealPlan[ds])_pass.mealPlan[ds]={type:null,note:''};
       _pass.mealPlan[ds].checked=!_pass.mealPlan[ds].checked;
       if(_pass.mealPlan[ds].checked)_mealBurst(chk);
-      DOC.update({mealPlan:_pass.mealPlan}).catch(function(){});
+      SAVE.commit({mealPlan:_pass.mealPlan}).catch(function(){});
       renderMealCard();
     };
     body.appendChild(icon);body.appendChild(info);body.appendChild(chk);
@@ -2047,7 +2049,7 @@ input[type=time].mi{color-scheme:dark;cursor:pointer;}
           markDone:(function(rds,rid){return function(){
             if(!_pass.reminders[rds])return;
             _pass.reminders[rds]=_pass.reminders[rds].map(function(x){return x.id===rid?Object.assign({},x,{done:true}):x;});
-            DOC.update({reminders:_pass.reminders}).catch(function(){saveData();});
+            reminders=_pass.reminders;SAVE.commit({reminders:reminders}).catch(function(e){console.warn(e);});
             renderOverdue();renderReminders();
           };})(ds,r.id),
           changeDeadline:(function(rds,rid,rtxt){return function(newDs){
@@ -2056,7 +2058,7 @@ input[type=time].mi{color-scheme:dark;cursor:pointer;}
             _pass.reminders[rds]=(_pass.reminders[rds]||[]).filter(function(x){return x.id!==rid;});
             if(!_pass.reminders[newDs])_pass.reminders[newDs]=[];
             _pass.reminders[newDs].push({id:Date.now(),text:rtxt,done:false});
-            DOC.update({reminders:_pass.reminders}).catch(function(){saveData();});
+            reminders=_pass.reminders;SAVE.commit({reminders:reminders}).catch(function(e){console.warn(e);});
             renderOverdue();renderReminders();
           };})(ds,r.id,r.text)
         });
@@ -2203,12 +2205,12 @@ input[type=time].mi{color-scheme:dark;cursor:pointer;}
   }
 
   // ── INIT ──────────────────────────────────────────────────────
-  DOC.onSnapshot(function(snap){
+  SAVE.subscribe(function(snap){
     if(snap.exists){
       var d=snap.data();
       _pass=Object.assign({},d);
-      if(d.projects&&d.projects.length)projects=d.projects;
-      if(d.categories&&d.categories.length)categories=d.categories;
+      if(Array.isArray(d.projects))projects=d.projects;
+      if(Array.isArray(d.categories))categories=d.categories;
       if(d.standaloneTasks)standaloneTasks=d.standaloneTasks;
       if(d.dailyBlocks)dailyBlocks=d.dailyBlocks;
       if(d.dayTasks)dayTasks=d.dayTasks;

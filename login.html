@@ -65,10 +65,11 @@ html,body{height:100%;font-family:'Inter',sans-serif;color:#fff;display:flex;ali
   <div class="login-error" id="loginError"></div>
 </div>
 
+<script src="workspace-safe.js?v=2"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script>
-firebase.initializeApp({
+TrazzoWorkspace.initialize(firebase,{
   apiKey:"AIzaSyC3LG6e_7YAbYQhdPe6IC_Mq3SFop0XPsk",
   authDomain:"trazzo-c9eaf.firebaseapp.com",
   projectId:"trazzo-c9eaf",

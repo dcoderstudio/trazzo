@@ -6,12 +6,13 @@ const root=path.join(__dirname,'..');
 function page(){
  let data={projects:[],standaloneTasks:[],teamMembers:[],workAreas:[]};
  const errors=[];
- let html=fs.readFileSync(path.join(root,'equipo.html'),'utf8').replace(/<script\b[^>]*src="([^"]+)"[^>]*><\/script>/g,(_,src)=>['equipo-mobile.js','chat-tasks.js'].includes(src)?'<script>'+fs.readFileSync(path.join(root,src),'utf8')+'</script>':'');
- const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://test.invalid/equipo.html',pretendToBeVisual:true,beforeParse(w){
+ let html=fs.readFileSync(path.join(root,'equipo.html'),'utf8').replace(/<script\b[^>]*src="([^"]+)"[^>]*><\/script>/g,(_,src)=>['equipo-mobile.js','chat-tasks.js','workspace-safe.js'].includes(src.split('?')[0])?'<script>'+fs.readFileSync(path.join(root,src.split('?')[0]),'utf8')+'</script>':'');
+ const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://trazzo-one.vercel.app/equipo.html',pretendToBeVisual:true,beforeParse(w){
   w.matchMedia=()=>({matches:false,addEventListener(){}});
   w.addEventListener('error',e=>errors.push(e.error));
-  const doc={onSnapshot(cb){Promise.resolve().then(()=>cb({exists:true,data:()=>data}));},set(p){data={...data,...p};return Promise.resolve();}};
-  w.firebase={initializeApp(){},firestore:()=>({collection:()=>({doc:()=>doc})}),auth:()=>({onAuthStateChanged(cb){Promise.resolve().then(()=>cb({email:'dcoderstudio@gmail.com'}));}})};
+  const snap=()=>({exists:true,data:()=>structuredClone(data),metadata:{hasPendingWrites:false}});const doc={onSnapshot(_,cb){Promise.resolve().then(()=>cb(snap()));},get:async()=>snap()};
+  const db={collection:()=>({doc:()=>doc}),runTransaction:async fn=>{let patch;let result=await fn({get:async()=>snap(),update:(_,p)=>{patch=p;}});if(patch)data={...data,...patch};return result;}};
+  w.firebase={initializeApp(){},firestore:()=>db,auth:()=>({onAuthStateChanged(cb){Promise.resolve().then(()=>cb({email:'dcoderstudio@gmail.com'}));}})};
  }});
  return {dom,w:dom.window,errors};
 }

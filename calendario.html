@@ -714,12 +714,13 @@ input[type=date].mi::-webkit-calendar-picker-indicator,input[type=time].mi::-web
   </div>
 </div>
 
+<script src="workspace-safe.js?v=2"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script>
 (function(){
-  firebase.initializeApp({
+  TrazzoWorkspace.initialize(firebase,{
     apiKey:"AIzaSyC3LG6e_7YAbYQhdPe6IC_Mq3SFop0XPsk",
     authDomain:"trazzo-c9eaf.firebaseapp.com",
     projectId:"trazzo-c9eaf",
@@ -736,6 +737,7 @@ input[type=date].mi::-webkit-calendar-picker-indicator,input[type=time].mi::-web
   // ── END AUTH GUARD ──────────────────────────────────────────
 
   var DOC = db.collection('workspace').doc('proyectos');
+  var SAVE = TrazzoWorkspace.makeStore(db, DOC);
 
   // ── STATE ────────────────────────────────────────────────────
   var projects=[], categories=[], standaloneTasks=[], calendarEvents=[];
@@ -795,8 +797,8 @@ input[type=date].mi::-webkit-calendar-picker-indicator,input[type=time].mi::-web
 
   // ── SAVE ────────────────────────────────────────────────────
   function saveData(){
-    var p=Object.assign({},_pass,{calendarEvents:calendarEvents,calCategories:calCategories,dailyPriorities:dailyPriorities,monthGoals:monthGoals,monthReminders:monthReminders});
-    DOC.set(p).catch(function(e){console.warn('Save error:',e);});
+    var p={projects:projects,standaloneTasks:standaloneTasks,calendarEvents:calendarEvents,calCategories:calCategories,dailyPriorities:dailyPriorities,monthGoals:monthGoals,monthReminders:monthReminders};
+    SAVE.commit(p).catch(function(e){console.warn('Save error:',e);});
   }
   function saveData2(){saveData();}
 
@@ -1584,6 +1586,7 @@ input[type=date].mi::-webkit-calendar-picker-indicator,input[type=time].mi::-web
       var taskId=Date.now()+1;
       if(!_pass.standaloneTasks)_pass.standaloneTasks=[];
       _pass.standaloneTasks.push({id:taskId,text:title,done:false,deadline:ev.date,resp:ev.resp||'',colStatus:null,sortOrder:null,priority:false,notes:ev.notes});
+      standaloneTasks=_pass.standaloneTasks;
     }
     saveData(); closeEventModal();
     if(selectedDate)renderDayEvents(selectedDate);
@@ -1631,14 +1634,14 @@ input[type=date].mi::-webkit-calendar-picker-indicator,input[type=time].mi::-web
   function _wkoPT(t){var p=(t||'00:00').split(':');return{h:parseInt(p[0]),m:parseInt(p[1]||0)};}
   function _wkoFT(h,m){return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
   function _wkoSave(){
-    var p=Object.assign({},_pass,{dailyBlocks:_wkoDB,dayTasks:_wkoDT,weekGoals:_wkoGoals,weekTaskOrder:_wkoTaskOrder,mealPlan:_wkoMealPlan});
-    DOC.set(p).then(function(){_pass=Object.assign({},_pass,{dailyBlocks:_wkoDB,dayTasks:_wkoDT,weekGoals:_wkoGoals,weekTaskOrder:_wkoTaskOrder,mealPlan:_wkoMealPlan});}).catch(function(e){console.warn(e);});
+    var p={dailyBlocks:_wkoDB,dayTasks:_wkoDT,weekGoals:_wkoGoals,weekTaskOrder:_wkoTaskOrder,mealPlan:_wkoMealPlan};
+    SAVE.commit(p).catch(function(e){console.warn(e);});
   }
   function _wkoSaveMeal(){
     // Update _pass immediately so any subsequent save from any page includes current meal plan
     _pass.mealPlan=JSON.parse(JSON.stringify(_wkoMealPlan));
     // Targeted update — only touches mealPlan field, no risk of overwriting other data
-    DOC.update({mealPlan:_wkoMealPlan}).catch(function(e){console.warn('meal save:',e);});
+    SAVE.commit({mealPlan:_wkoMealPlan}).catch(function(e){console.warn('meal save:',e);});
   }
 
   window.openWeekPlanner=function(){
@@ -2214,7 +2217,7 @@ input[type=date].mi::-webkit-calendar-picker-indicator,input[type=time].mi::-web
         if(!_pass.reminders)_pass.reminders={};
         if(!_pass.reminders[ds])_pass.reminders[ds]=[];
         _pass.reminders[ds].push({id:Date.now(),text:v,done:false});
-        DOC.update({reminders:_pass.reminders}).catch(function(){saveData2();});
+        SAVE.commit({reminders:_pass.reminders}).catch(function(e){console.warn(e);});
         remInp.value='';_wkoRenderRpanel();
       };
       remInp.onkeydown=function(e){if(e.key==='Enter')doAddRem();if(e.key==='Escape'){_wkoAddMode=null;_wkoRenderRpanel();}};
@@ -2291,7 +2294,7 @@ input[type=date].mi::-webkit-calendar-picker-indicator,input[type=time].mi::-web
         sc.appendChild(_wkoRemRow(r.text,r.done,
           (function(rds,rid){return function(){
             var arr=((_pass.reminders||{})[rds]||[]);
-            for(var j=0;j<arr.length;j++){if(arr[j].id===rid){arr[j].done=!arr[j].done;DOC.update({reminders:_pass.reminders}).catch(function(){saveData2();});_wkoRenderRpanel();return;}}
+            for(var j=0;j<arr.length;j++){if(arr[j].id===rid){arr[j].done=!arr[j].done;SAVE.commit({reminders:_pass.reminders}).catch(function(e){console.warn(e);});_wkoRenderRpanel();return;}}
           };})(ds,r.id)
         ));
       });
@@ -2573,7 +2576,7 @@ input[type=date].mi::-webkit-calendar-picker-indicator,input[type=time].mi::-web
 
   function _saveMonthData(){
     _pass.monthGoals=monthGoals;_pass.monthReminders=monthReminders;
-    DOC.update({monthGoals:monthGoals,monthReminders:monthReminders}).catch(function(){saveData();});
+    SAVE.commit({monthGoals:monthGoals,monthReminders:monthReminders}).catch(function(e){console.warn(e);});
   }
 
     function renderMonthGoals(){
@@ -2694,12 +2697,12 @@ input[type=date].mi::-webkit-calendar-picker-indicator,input[type=time].mi::-web
   window.openMonthRemInput=function(){_mrInputOpen=true;renderMonthReminders();};
 
   // ── INIT ──────────────────────────────────────────────────────
-  DOC.onSnapshot(function(snap){
+  SAVE.subscribe(function(snap){
     if(snap.exists){
       var d=snap.data();
       _pass=Object.assign({},d);
-      if(d.projects&&d.projects.length) projects=d.projects;
-      if(d.categories&&d.categories.length) categories=d.categories;
+      if(Array.isArray(d.projects)) projects=d.projects;
+      if(Array.isArray(d.categories)) categories=d.categories;
       if(d.standaloneTasks) standaloneTasks=d.standaloneTasks;
       if(d.calendarEvents) calendarEvents=d.calendarEvents;
       if(d.calCategories&&d.calCategories.length) calCategories=d.calCategories;

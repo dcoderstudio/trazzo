@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Synthetic test identities only. For production use the existing
+    // esEquipoAutorizado() allowlist without changes.
+    function esEquipoAutorizado() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['editor-a@example.test','editor-b@example.test'];
+    }
+    function revisionInicial() {
+      return request.resource.data.__trazzo_rev is int
+        && request.resource.data.__trazzo_rev == 1
+        && request.resource.data.get('__trazzo_safe_writes', false) == false;
+    }
+    function revisionSiguiente() {
+      return request.resource.data.__trazzo_rev is int
+        && request.resource.data.__trazzo_rev == resource.data.get('__trazzo_rev', 0) + 1
+        && request.resource.data.get('__trazzo_safe_writes', false)
+            == resource.data.get('__trazzo_safe_writes', false);
+    }
+    match /workspace/proyectos {
+      allow read: if esEquipoAutorizado();
+      allow create: if esEquipoAutorizado() && revisionInicial();
+      allow update: if esEquipoAutorizado() && revisionSiguiente();
+      allow delete: if false;
+    }
+  }
+}

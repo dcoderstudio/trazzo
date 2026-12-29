@@ -6,12 +6,13 @@ const root=path.join(__dirname,'..');
 function page(mobile){
  let data={projects:[],standaloneTasks:[{id:'sample',text:'Tarea de prueba de pantalla pequeña',resp:null,area:null,deadline:'2026-09-25',done:false}],teamMembers:[{id:'G',name:'Gon',area:'Diseño',color:'#336699'}],workAreas:[{id:'design',name:'Diseño',color:'#336699'}]};
  const errors=[];let writes=0;
- let html=fs.readFileSync(path.join(root,'equipo.html'),'utf8').replace(/<script\b[^>]*src="([^"]+)"[^>]*><\/script>/g,(_,src)=>['equipo-mobile.js','chat-tasks.js'].includes(src)?'<script>'+fs.readFileSync(path.join(root,src),'utf8')+'</script>':'');
- const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://test.invalid/equipo.html',pretendToBeVisual:true,beforeParse(w){
+ let html=fs.readFileSync(path.join(root,'equipo.html'),'utf8').replace(/<script\b[^>]*src="([^"]+)"[^>]*><\/script>/g,(_,src)=>['equipo-mobile.js','chat-tasks.js','workspace-safe.js'].includes(src.split('?')[0])?'<script>'+fs.readFileSync(path.join(root,src.split('?')[0]),'utf8')+'</script>':'');
+ const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://trazzo-one.vercel.app/equipo.html',pretendToBeVisual:true,beforeParse(w){
   w.matchMedia=()=>({matches:mobile,addEventListener(){}});
   w.addEventListener('error',e=>errors.push(e.error));
-  const doc={onSnapshot(cb){Promise.resolve().then(()=>cb({exists:true,data:()=>data}));},set(p){writes++;data={...data,...p};return Promise.resolve();}};
-  w.firebase={initializeApp(){},firestore:()=>({collection:()=>({doc:()=>doc})}),auth:()=>({onAuthStateChanged(cb){Promise.resolve().then(()=>cb({email:'dcoderstudio@gmail.com'}));}})};
+  const snap=()=>({exists:true,data:()=>structuredClone(data),metadata:{hasPendingWrites:false}});const doc={onSnapshot(_,cb){Promise.resolve().then(()=>cb(snap()));},get:async()=>snap()};
+  const db={collection:()=>({doc:()=>doc}),runTransaction:async fn=>{let patch;let result=await fn({get:async()=>snap(),update:(_,p)=>{patch=p;}});if(patch){writes++;data={...data,...patch};}return result;}};
+  w.firebase={initializeApp(){},firestore:()=>db,auth:()=>({onAuthStateChanged(cb){Promise.resolve().then(()=>cb({email:'dcoderstudio@gmail.com'}));}})};
  }});
  return {dom,w:dom.window,errors,get writes(){return writes;},get data(){return data;}};
 }
@@ -26,7 +27,7 @@ test('real mobile page: panels, selection, touch tap, task area edit and all das
  h.w.showVistaGeneral();const card=d.querySelector('.eq-org-task');
  const e=new h.w.MouseEvent('pointerdown',{bubbles:true,cancelable:true,button:0});Object.defineProperty(e,'pointerType',{value:'touch'});card.dispatchEvent(e);assert.equal(e.defaultPrevented,false);assert.equal(d.querySelector('.eq-org-ghost'),null);
  card.click();assert.ok(d.querySelector('#taskEditOverlay'));d.getElementById('editTaskArea').value='Diseño';
- [...d.querySelectorAll('#taskEditOverlay button')].find(b=>b.textContent==='Guardar').click();assert.equal(h.data.standaloneTasks[0].area,'Diseño');assert.equal(h.writes,1);
+ [...d.querySelectorAll('#taskEditOverlay button')].find(b=>b.textContent==='Guardar').click();await tick();assert.equal(h.data.standaloneTasks[0].area,'Diseño');assert.equal(h.writes,1);
  for(const tab of ['hoy','semana','tareas','organizar']){h.w._dashTab=tab;h.w.renderDashboard();assert.ok(d.getElementById('eqMain').children.length);}
  assert.deepEqual(h.errors,[]);
  if(process.env.MOBILE_FIXTURE_DIR){

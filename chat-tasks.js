@@ -1,5 +1,6 @@
 (function(root){
   'use strict';
+  var Workspace=typeof module==='object'&&module.exports?require('./workspace-safe.js'):null;
   var DEFAULT_AREAS=['Campo','Logística','Diseño','Dirección','Administración','Taller'];
   function norm(v){return String(v||'').trim().normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ');}
   function empty(v){return !v||['-','sin asignar','sin area','sin fecha','sin proyecto','otros'].includes(norm(v));}
@@ -73,7 +74,7 @@
       var updates={};
       if(addedStandalone.length)updates.standaloneTasks=allStandalone;
       if(Object.keys(projectAdds).length)updates.projects=projects;
-      if(Object.keys(updates).length)tx.update(doc,updates);
+      if(Object.keys(updates).length)(Workspace||root.TrazzoWorkspace).transactionUpdate(tx,doc,data,updates);
       return {created:created,skipped:skipped,tasks:allStandalone};
     });
   }

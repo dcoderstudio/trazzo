@@ -931,13 +931,14 @@ html{height:-webkit-fill-available;}body{height:100%;min-height:-webkit-fill-ava
   </div>
 </div>
 
+<script src="workspace-safe.js?v=2"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
 <script>
 (function() {
-  firebase.initializeApp({
+  TrazzoWorkspace.initialize(firebase,{
     apiKey: "AIzaSyC3LG6e_7YAbYQhdPe6IC_Mq3SFop0XPsk",
     authDomain: "trazzo-c9eaf.firebaseapp.com",
     projectId: "trazzo-c9eaf",
@@ -954,12 +955,11 @@ html{height:-webkit-fill-available;}body{height:100%;min-height:-webkit-fill-ava
   // ── END AUTH GUARD ──────────────────────────────────────────
 
   var DOC = db.collection('workspace').doc('proyectos');
+  var SAVE = TrazzoWorkspace.makeStore(db, DOC);
 
-  var _ignoreSnap = false;
   var _pass = {};
   var standaloneTasks = [], taskColumns = null, _wsTeamMembers = null, _wsTaskGroups = null;
   function saveData() {
-    _ignoreSnap = true;
     var own = {
       projects:projects, categories:categories, nextId:nextId, catIdCounter:catIdCounter,
       standaloneTasks:standaloneTasks,
@@ -971,9 +971,7 @@ html{height:-webkit-fill-available;}body{height:100%;min-height:-webkit-fill-ava
     };
     if (taskColumns) own.taskColumns = taskColumns;
     if (_wsTeamMembers) own.teamMembers = _wsTeamMembers;
-    var payload = Object.assign({}, _pass, own);
-    _pass = payload;
-    DOC.set(payload)
+    SAVE.commit(own)
       .catch(function(e){ console.warn('Error al guardar:', e); });
   }
 
@@ -4541,13 +4539,13 @@ html{height:-webkit-fill-available;}body{height:100%;min-height:-webkit-fill-ava
   });
 
   // ── INIT ─────────────────────────────────────────────
-  DOC.onSnapshot(function(snap) {
-    if (_ignoreSnap) { _ignoreSnap = false; return; }
+  SAVE.subscribe(function(snap) {
+    
     if (snap.exists) {
       var d = snap.data();
       _pass = Object.assign({}, d);
-      if (d.projects && d.projects.length) projects = d.projects;
-      if (d.categories && d.categories.length) categories = d.categories;
+      if (Array.isArray(d.projects)) projects = d.projects;
+      if (Array.isArray(d.categories)) categories = d.categories;
       if (d.nextId) nextId = d.nextId;
       if (d.catIdCounter) catIdCounter = d.catIdCounter;
       if (d.standaloneTasks) standaloneTasks = d.standaloneTasks;

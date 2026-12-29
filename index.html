@@ -625,6 +625,7 @@ tick();setInterval(tick,1000);
   </div>
 </div>
 
+<script src="workspace-safe.js?v=2"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -632,7 +633,7 @@ tick();setInterval(tick,1000);
 (function() {
   var _app;
   try { _app = firebase.app(); } catch(e) {
-    _app = firebase.initializeApp({
+    _app = TrazzoWorkspace.initialize(firebase,{
       apiKey:"AIzaSyC3LG6e_7YAbYQhdPe6IC_Mq3SFop0XPsk",
       authDomain:"trazzo-c9eaf.firebaseapp.com",
       projectId:"trazzo-c9eaf",
@@ -650,6 +651,7 @@ tick();setInterval(tick,1000);
   // ── END AUTH GUARD ──────────────────────────────────────────;
   db.enablePersistence({synchronizeTabs:true}).catch(function(){});
   var DOC = db.collection('workspace').doc('proyectos');
+  var SAVE = TrazzoWorkspace.makeStore(db, DOC);
 
   var teamMembers = [];
   var _pass = {};
@@ -667,8 +669,8 @@ tick();setInterval(tick,1000);
   ];
 
   function saveTeam() {
-    var payload = Object.assign({}, _pass, {teamMembers: teamMembers});
-    DOC.set(payload).catch(function(e){ console.warn(e); });
+    var payload = {teamMembers: teamMembers};
+    SAVE.commit(payload).catch(function(e){ console.warn(e); });
   }
 
   // ── Render team in sidebar ───────────────────────────────
@@ -986,7 +988,7 @@ tick();setInterval(tick,1000);
   window.hiCloseConf = function(){ document.getElementById('hiConfOverlay').classList.remove('open'); _confFn=null; };
 
   // ── Firebase ─────────────────────────────────────────────
-  DOC.onSnapshot(function(snap) {
+  SAVE.subscribe(function(snap) {
     var d = snap.data() || {};
     _pass = d;
     teamMembers = d.teamMembers || [];

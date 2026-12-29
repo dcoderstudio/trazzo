@@ -206,6 +206,7 @@ html,body{height:100%;background:#0c0c0c;color:#fff;font-family:'Inter',sans-ser
 <!-- Alarm audio — preloaded for iOS compatibility -->
 <audio id="focusAlarm" src="/sounds/alarm.wav" preload="auto"></audio>
 
+<script src="workspace-safe.js?v=2"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -213,7 +214,7 @@ html,body{height:100%;background:#0c0c0c;color:#fff;font-family:'Inter',sans-ser
 (function() {
 
 // ── FIREBASE ──────────────────────────────────────────────────────────────────
-firebase.initializeApp({
+TrazzoWorkspace.initialize(firebase,{
   apiKey: "AIzaSyC3LG6e_7YAbYQhdPe6IC_Mq3SFop0XPsk",
   authDomain: "trazzo-c9eaf.firebaseapp.com",
   projectId: "trazzo-c9eaf",
@@ -229,6 +230,7 @@ var db = firebase.firestore();
   });
   // ── END AUTH GUARD ──────────────────────────────────────────
 var DOC = db.collection('workspace').doc('proyectos');
+  var SAVE = TrazzoWorkspace.makeStore(db, DOC);
 
 // ── STATE ─────────────────────────────────────────────────────────────────────
 var projects = [], categories = [], standaloneTasks = [], teamMembers = [], taskGroups = [];
@@ -729,7 +731,7 @@ document.addEventListener('visibilitychange', function() {
 });
 
 // ── FIREBASE LOAD ─────────────────────────────────────────────────────────────
-DOC.onSnapshot(function(snap) {
+SAVE.subscribe(function(snap) {
   var d = snap.data();
   if (!d) { document.getElementById('emptyMsg').textContent = 'No hay datos disponibles'; return; }
   projects        = d.projects        || [];
@@ -744,15 +746,14 @@ DOC.onSnapshot(function(snap) {
   rebuildDisplayTasks();
   renderPersonFilter();
   if (_firstLoad) { _firstLoad = false; restoreSess(); }
-  else if (_focusLocalSave) { _focusLocalSave = false; } // local save — DOM already updated in-place
-  else { renderTaskList(); } // external change — full re-render
+  else { _focusLocalSave = false; renderTaskList(); } // external change — full re-render
 });
 
 var _focusLocalSave = false;
 function focusSaveData(){
   _focusLocalSave = true;
-  var p=Object.assign({},_focusPass,{projects:projects,standaloneTasks:standaloneTasks,dayTasks:dayTasks,reminders:reminders});
-  DOC.set(p).catch(function(e){console.warn(e);});
+  var p={projects:projects,standaloneTasks:standaloneTasks,dayTasks:dayTasks,reminders:reminders};
+  SAVE.commit(p).catch(function(e){console.warn(e);});
 }
 
 // ── ALARM ─────────────────────────────────────────────────────────────────────

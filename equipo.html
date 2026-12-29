@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){});});}</script>
 <title>Equipo — Trazzo</title>
+<script src="workspace-safe.js?v=2"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
@@ -945,7 +946,7 @@ select.eq-org-new-inp option{background:#1a1f35;}
 <input type="file" id="avatarFileInp" accept="image/*" style="display:none">
 
 <script>
-firebase.initializeApp({
+TrazzoWorkspace.initialize(firebase,{
   apiKey:"AIzaSyC3LG6e_7YAbYQhdPe6IC_Mq3SFop0XPsk",
   authDomain:"trazzo-c9eaf.firebaseapp.com",
   projectId:"trazzo-c9eaf",
@@ -955,6 +956,7 @@ firebase.initializeApp({
 });
 var db=firebase.firestore();
 var DOC=db.collection('workspace').doc('proyectos');
+  var SAVE = TrazzoWorkspace.makeStore(db, DOC);
 
 var ALLOWED=['dcoderstudio@gmail.com','proyectos@dcoderstudio.com','ale@dcoderstudio.com','gonzalo@dcoderstudio.com'];
 firebase.auth().onAuthStateChanged(function(u){
@@ -965,7 +967,7 @@ firebase.auth().onAuthStateChanged(function(u){
 // ── STATE ──────────────────────────────────────────────────────────
 var _pass={},projects=[],standaloneTasks=[],dayTasks={},teamMembers=[],calendarEvents=[];
 var memberGoals={},memberAvatars={},memberReminders={};
-var _mid=null,_tab='hoy',_ignSnap=false;
+var _mid=null,_tab='hoy';
 var _kDrag=null,_avatarFor=null;
 var _viewMode='equipo',_selArea=null,_atDrag=null;
 var _dashTab='hoy',_dashView='kanban',_dashKDrag=null,_dashAssignPopup=null,_dashListDrag=null;
@@ -989,15 +991,15 @@ var DEFAULT_TEAM=[
 ];
 
 function initApp(){
-  DOC.onSnapshot(function(snap){
-    if(_ignSnap){_ignSnap=false;return;}
+  SAVE.subscribe(function(snap){
+    
     if(snap.exists){
       var d=snap.data();
       _pass=Object.assign({},d);
-      if(d.projects&&d.projects.length)projects=d.projects;
+      if(Array.isArray(d.projects))projects=d.projects;
       if(d.standaloneTasks)standaloneTasks=d.standaloneTasks;
       if(d.dayTasks)dayTasks=d.dayTasks;
-      if(d.teamMembers&&d.teamMembers.length)teamMembers=d.teamMembers;
+      if(Array.isArray(d.teamMembers))teamMembers=d.teamMembers;
       else teamMembers=DEFAULT_TEAM.slice();
       if(d.memberGoals)memberGoals=d.memberGoals;
       if(d.memberAvatars)memberAvatars=d.memberAvatars;
@@ -1013,15 +1015,15 @@ function initApp(){
 }
 
 // ── SAVES ──────────────────────────────────────────────────────────
-function saveGoals(){_ignSnap=true;DOC.set({memberGoals:memberGoals},{merge:true}).catch(function(e){console.warn(e);});}
-function saveReminders(){_ignSnap=true;DOC.set({memberReminders:memberReminders},{merge:true}).catch(function(e){console.warn(e);});}
-function saveAvatars(){_ignSnap=true;DOC.set({memberAvatars:memberAvatars},{merge:true}).catch(function(e){console.warn(e);});}
-function saveTaskChange(){_ignSnap=true;DOC.set({projects:projects,standaloneTasks:standaloneTasks},{merge:true}).catch(function(e){console.warn(e);});}
-function saveTeamMembers(){_ignSnap=true;DOC.set({teamMembers:teamMembers},{merge:true}).catch(function(e){console.warn(e);});}
-function saveWorkAreas(){_ignSnap=true;DOC.set({workAreas:workAreas},{merge:true}).catch(function(e){console.warn(e);});}
-function saveAreaTasks(){_ignSnap=true;DOC.set({areaTasks:areaTasks},{merge:true}).catch(function(e){console.warn(e);});}
-function saveMemberAreas(){_ignSnap=true;DOC.set({memberAreas:memberAreas},{merge:true}).catch(function(e){console.warn(e);});}
-function saveCalEvents(){_ignSnap=true;DOC.set({calendarEvents:calendarEvents},{merge:true}).catch(function(e){console.warn(e);});}
+function saveGoals(){SAVE.commit({memberGoals:memberGoals}).catch(function(e){console.warn(e);});}
+function saveReminders(){SAVE.commit({memberReminders:memberReminders}).catch(function(e){console.warn(e);});}
+function saveAvatars(){SAVE.commit({memberAvatars:memberAvatars}).catch(function(e){console.warn(e);});}
+function saveTaskChange(){SAVE.commit({projects:projects,standaloneTasks:standaloneTasks}).catch(function(e){console.warn(e);});}
+function saveTeamMembers(){SAVE.commit({teamMembers:teamMembers}).catch(function(e){console.warn(e);});}
+function saveWorkAreas(){SAVE.commit({workAreas:workAreas}).catch(function(e){console.warn(e);});}
+function saveAreaTasks(){SAVE.commit({areaTasks:areaTasks}).catch(function(e){console.warn(e);});}
+function saveMemberAreas(){SAVE.commit({memberAreas:memberAreas}).catch(function(e){console.warn(e);});}
+function saveCalEvents(){SAVE.commit({calendarEvents:calendarEvents}).catch(function(e){console.warn(e);});}
 
 // ── HELPERS ────────────────────────────────────────────────────────
 var MN=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -1169,7 +1171,7 @@ function renderDashboard(){
   toolbar.appendChild(buildGroupToggle());
   main.appendChild(toolbar);
 
-  cleanOldDoneTasks();
+  // Completed tasks remain stored; rendering must not delete records.
   main.classList[_dashTab==='organizar'?'remove':'add']('page-scroll');
 
   if(_dashTab==='organizar'){
@@ -1213,7 +1215,7 @@ function renderTeamOrganizar(main,allTasks){
     if(addPopup){closeAddPopup();return;}
     addPopup=document.createElement('div');addPopup.className='eq-org-add-popup';
     addPopup.appendChild(addPopupOpt('✏️ Nueva tarea',function(){showNewTaskModal();}));
-    addPopup.appendChild(addPopupOpt('💬 Agregar desde chat',function(){TrazzoChatTasks.open({db:db,doc:DOC,onSaved:function(tasks){standaloneTasks=tasks;renderAll();}});}));
+    addPopup.appendChild(addPopupOpt('💬 Agregar desde chat',function(){TrazzoChatTasks.open({db:db,doc:DOC,onSaved:function(){renderAll();}});}));
     addPopup.appendChild(addPopupOpt('📦 Nueva entrega',function(){showNewDeliveryModal();}));
     addWrap.appendChild(addPopup);
     setTimeout(function(){document.addEventListener('mousedown',onAddPopupOutside,true);},0);
@@ -1887,30 +1889,35 @@ function toggleTeamTaskPriority(task){teamTaskUpdate(task,{priority:!task.priori
 // diferencia de teamTaskUpdate, esto reubica la tarea entre arreglos,
 // no solo cambia un campo en el mismo lugar.
 function moveTaskToProject(task,newProjId){
-  var plain={id:task.id,text:task.text,resp:task.resp||null,area:task.area||null,deadline:task.deadline||null,done:!!task.done,colStatus:task.colStatus||null,priority:!!task.priority,notes:task.notes||''};
-  if(task._type==='standalone'){
-    standaloneTasks=(standaloneTasks||[]).filter(function(t){return t.id!==task.id;});
-  } else {
-    var oldPi=-1;for(var i=0;i<projects.length;i++){if(projects[i].id===task._projId){oldPi=i;break;}}
-    if(oldPi>=0&&projects[oldPi].stageTasks&&projects[oldPi].stageTasks[task._stage]){
-      projects[oldPi].stageTasks[task._stage]=projects[oldPi].stageTasks[task._stage].filter(function(t){return t.id!==task.id;});
-    }
+  var source, oldProject=null;
+  if(task._type==='standalone')source=standaloneTasks;
+  else{
+    oldProject=(projects||[]).find(function(p){return p.id===task._projId;});
+    source=oldProject&&oldProject.stageTasks&&oldProject.stageTasks[task._stage];
   }
-  if(!newProjId){
-    standaloneTasks=(standaloneTasks||[]).concat([plain]);
-  } else {
-    var pi=-1;for(var i=0;i<projects.length;i++){if(projects[i].id===newProjId){pi=i;break;}}
-    if(pi<0){standaloneTasks=(standaloneTasks||[]).concat([plain]);}
-    else{
-      var p=projects[pi],stage=p.stage;
-      if(!p.stageTasks)p.stageTasks={};
-      if(!p.stageTasks[stage])p.stageTasks[stage]=[];
-      plain.sharedWithTeam=true;
-      p.stageTasks[stage].push(plain);
-    }
+  var matches=Array.isArray(source)?source.filter(function(t){return t.id===task.id;}):[];
+  if(matches.length!==1){alert('La tarea cambió. Vuelve a seleccionarla.');return;}
+  var destProject=null,stage=null;
+  if(newProjId){
+    destProject=(projects||[]).find(function(p){return p.id===newProjId&&p.catId!=='cotizaciones'&&!p.concluded&&!p.quoteArchived;});
+    if(!destProject||!destProject.stage){alert('Ese proyecto ya no está disponible.');return;}
+    stage=destProject.stage;
+    if(oldProject===destProject&&task._stage===stage)return;
+    var existing=destProject.stageTasks&&destProject.stageTasks[stage];
+    if(existing&&existing.some(function(t){return t.id===task.id;})){alert('La tarea ya existe en el destino.');return;}
+  }else if(task._type==='standalone')return;
+  var plain=TrazzoWorkspace.clone(matches[0]);
+  // Preserve existing attributes, notes, ordering and unknown metadata.
+  if(destProject)plain.sharedWithTeam=true;
+  else delete plain.sharedWithTeam;
+  source.splice(source.indexOf(matches[0]),1);
+  if(!destProject)standaloneTasks.push(plain);
+  else{
+    if(!destProject.stageTasks)destProject.stageTasks={};
+    if(!destProject.stageTasks[stage])destProject.stageTasks[stage]=[];
+    destProject.stageTasks[stage].push(plain);
   }
-  saveTaskChange();
-  renderDashboard();
+  saveTaskChange();renderDashboard();
 }
 
 // ── TEAM GROUPING — tiny area/persona dividers within sections ────
@@ -2172,16 +2179,7 @@ function initTeamSemanaCardDrag(card,task,allSecs){
   });
 }
 
-// ── AUTO-CLEANUP: remove done standalone tasks older than 7 days ──
-function cleanOldDoneTasks(){
-  var cutoff=new Date();cutoff.setDate(cutoff.getDate()-7);
-  var cutoffDs=fmt(cutoff);
-  var before=(standaloneTasks||[]).length;
-  standaloneTasks=(standaloneTasks||[]).filter(function(t){
-    return !t.done||!t.deadline||t.deadline>=cutoffDs;
-  });
-  if(standaloneTasks.length<before){_ignSnap=true;DOC.set({standaloneTasks:standaloneTasks},{merge:true});}
-}
+// Completed tasks are retained for history. No automatic physical deletion.
 
 // ── HELPERS ────────────────────────────────────────────────────────
 function getOrgAreaList(){

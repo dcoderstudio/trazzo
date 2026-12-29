@@ -1,4 +1,4 @@
-const CACHE_NAME = 'trazzo-v1';
+const CACHE_NAME = 'trazzo-v2-safe-save';
 
 self.addEventListener('install', function(e) {
   self.skipWaiting();

@@ -122,7 +122,8 @@
     genOverlay = overlay;
 
     fsDoc().get().then(function(snap) {
-      var d = snap.exists ? snap.data() : {};
+      if(!snap.exists)throw new Error('No se encontró el espacio de trabajo.');
+          var d = snap.data();
       var projects = (d.projects || []).filter(function(p){ return p.catId !== 'cotizaciones' && !p.concluded && !p.quoteArchived; });
       var areas = (d.workAreas && d.workAreas.length) ? d.workAreas : [{name:'Campo'},{name:'Logística'},{name:'Diseño'},{name:'Dirección'},{name:'Administración'},{name:'Taller'}];
       var members = d.teamMembers || [];
@@ -151,19 +152,24 @@
       var docRef = fsDoc();
       _db.runTransaction(function(tx) {
         return tx.get(docRef).then(function(snap) {
-          var d = snap.exists ? snap.data() : {};
+          if(!snap.exists)throw new Error('No se encontró el espacio de trabajo.');
+          var d = snap.data();
           if (projId) {
+            var found = false;
             var projects = (d.projects || []).map(function(p) {
               if (p.id !== projId) return p;
+              if(p.catId === "cotizaciones" || p.concluded || p.quoteArchived)throw new Error("Proyecto no disponible.");
+              found=true;
               var st = Object.assign({}, p.stageTasks || {});
               task.sharedWithTeam = true;
               st[p.stage] = (st[p.stage] || []).concat([task]);
               return Object.assign({}, p, { stageTasks: st });
             });
-            tx.update(docRef, { projects: projects });
+            if(!found)throw new Error("El proyecto cambió. Vuelve a seleccionarlo.");
+            TrazzoWorkspace.transactionUpdate(tx,docRef,d,{ projects: projects });
           } else {
             var standaloneTasks = (d.standaloneTasks || []).concat([task]);
-            tx.update(docRef, { standaloneTasks: standaloneTasks });
+            TrazzoWorkspace.transactionUpdate(tx,docRef,d,{ standaloneTasks: standaloneTasks });
           }
         });
       }).then(function() {
